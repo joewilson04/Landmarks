@@ -1,0 +1,41 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install iOS workload
+        run: dotnet workload install ios
+
+      - name: Build app (no code signing)
+        run: >
+          dotnet build Landmarks/Landmarks.csproj
+          -c Release
+          -r ios-arm64
+          -p:EnableCodeSigning=false
+          -p:CodesignRequireProvisioningProfile=false
+
+      - name: Package .app into unsigned .ipa
+        run: |
+          APP=$(find Landmarks/bin/Release -maxdepth 4 -name "*.app" -type d | head -n 1)
+          if [ -z "$APP" ]; then echo "No .app bundle found"; exit 1; fi
+          echo "Packaging $APP"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Landmarks.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Landmarks-ipa
+          path: Landmarks.ipa
